@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "enabled": true,
+  "defaultTrailerCount": 2,
+  "intros": [
+    {
+      "id": "countdown-hare",
+      "title": "Cuenta atrás de cine",
+      "url": "https://archive.org/download/copyright-free-old-film-countdown-5-seconds-timer-hare-1080p-h-264/Copyright%20Free%20Old%20Film%20Countdown%20%205%20Seconds%20-%20Timer%20Hare%20%281080p%2C%20h264%29.mp4",
+      "weight": 1.0
+    },
+    {
+      "id": "cabecera-cinema-80s",
+      "title": "Cabecera cinema 80s",
+      "url": "https://archive.org/download/cabecera-cinema-80s/Cabecera%20cinema%2080s.mp4",
+      "weight": 1.5
+    }
+  ]
+}
