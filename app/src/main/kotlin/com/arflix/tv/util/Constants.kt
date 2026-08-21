@@ -46,6 +46,13 @@ object Constants {
     // secret needs to ship in the APK.
     const val MDBLIST_API_URL = "https://api.mdblist.com/"
 
+    // PreShow remote configuration. Primary source is the static site; the raw
+    // GitHub file of this repository acts as an automatic fallback so a fork
+    // keeps working before its own Netlify site is linked.
+    const val PRESHOW_CONFIG_URL = "https://arvio.tv/config/preshow.json"
+    val PRESHOW_CONFIG_FALLBACK_URL: String
+        get() = "https://raw.githubusercontent.com/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/main/netlify-arvio-tv-site/config/preshow.json"
+
     private fun usableSecret(value: String): String =
         value.takeUnless { candidate ->
             candidate.isBlank() || candidate.startsWith("your-", ignoreCase = true)

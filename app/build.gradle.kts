@@ -34,9 +34,9 @@ android {
         // Fire TV devices can be as low as Android 7.1 (API 25) or lower depending on model/OS.
         minSdk = 23
         targetSdk = 36
-        versionCode = 310
-        versionName = "1.9.995"
-        buildConfigField("String", "GITHUB_OWNER", "\"ProdigyV21\"")
+        versionCode = 1310
+        versionName = "1.9.995-fork.1"
+        buildConfigField("String", "GITHUB_OWNER", "\"mjcm-dev\"")
         buildConfigField("String", "GITHUB_REPO", "\"ARVIO\"")
         buildConfigField("Boolean", "FEATURE_PLUGINS_ENABLED", "false")
         // Emergency Supabase cost guard. Keep high-volume public metadata and

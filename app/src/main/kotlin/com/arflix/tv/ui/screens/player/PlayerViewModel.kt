@@ -171,7 +171,17 @@ data class PlayerUiState(
     // Plot synopsis from TMDB, used in the pause overlay metadata block
     val overview: String? = null,
     // Release year extracted from TMDB releaseDate/firstAirDate (e.g. "2023")
-    val releaseYear: String? = null
+    val releaseYear: String? = null,
+    // PreShow Experience: while true the player is showing trailers/intro before the movie.
+    // All progress persistence (watch history, scrobbling, continue-watching) is gated off.
+    val preshowActive: Boolean = false,
+    // Item currently playing (trailer or intro). Null when not in preshow.
+    val preshowItem: com.arflix.tv.domain.model.PreshowItem? = null,
+    // 0-based index of [preshowItem] within the queue and total item count.
+    val preshowIndex: Int = 0,
+    val preshowCount: Int = 0,
+    // True once the per-item skip button may appear (~5s into the item).
+    val preshowSkipRevealed: Boolean = false
 )
 
 
@@ -198,11 +208,21 @@ class PlayerViewModel @Inject constructor(
     private val animeMapper: AnimeMapper,
     private val tmdbApi: TmdbApi,
     private val skipIntroRepository: SkipIntroRepository,
-    private val playbackTelemetryRepository: PlaybackTelemetryRepository
+    private val playbackTelemetryRepository: PlaybackTelemetryRepository,
+    private val preshowController: com.arflix.tv.player.preshow.PreshowController
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    // ── PreShow Experience state ──
+    // Queue built at loadMedia time; while active, selectedStreamUrl points at the
+    // current preshow item and the movie URL waits in pendingPostPreshow*.
+    private var preshowQueue: com.arflix.tv.domain.model.PreshowQueue? = null
+    private var preshowIndex: Int = 0
+    private var preshowAdvanceInFlight: Boolean = false
+    private var pendingPostPreshowUrl: String? = null
+    private var pendingPostPreshowPositionMs: Long = 0L
 
     private var currentMediaType: MediaType = MediaType.MOVIE
     private var currentMediaId: Int = 0
@@ -711,13 +731,58 @@ class PlayerViewModel @Inject constructor(
                     return@launch
                 }
 
+                // ── PreShow Experience ──
+                // Movies only, first-time watch from position 0. When a queue is built,
+                // the player starts with its first item; the movie waits in pendingPostPreshow*.
+                preshowQueue = null
+                preshowIndex = 0
+                preshowAdvanceInFlight = false
+                pendingPostPreshowUrl = null
+                pendingPostPreshowPositionMs = 0L
+                var effectiveStreamUrl = resolvedProvidedUrl
+                var effectiveSavedPosition = resumeData.positionMs
+                var effectiveSelectedStream: com.arflix.tv.data.model.StreamSource? = resolvedProvidedStream
+                if (mediaType == MediaType.MOVIE) {
+                    val movieWatched = runCatching {
+                        traktRepository.getWatchedMoviesFromCache().contains(mediaId)
+                    }.getOrDefault(false)
+                    val queue = runCatching {
+                        withTimeoutOrNull(PRESHOW_BUILD_TOTAL_TIMEOUT_MS) {
+                            preshowController.tryBuild(
+                                mediaType = MediaType.MOVIE,
+                                movieTmdbId = mediaId,
+                                startPositionMs = resumeData.positionMs,
+                                isWatched = movieWatched
+                            )
+                        }
+                    }.getOrNull()
+                    if (queue != null) {
+                        val firstItem = queue.items.first()
+                        preshowQueue = queue
+                        preshowIndex = 0
+                        preshowAdvanceInFlight = false
+                        pendingPostPreshowUrl = resolvedProvidedUrl
+                        pendingPostPreshowPositionMs = resumeData.positionMs
+                        effectiveStreamUrl = firstItem.videoUrl ?: resolvedProvidedUrl
+                        effectiveSavedPosition = 0L
+                        effectiveSelectedStream = null
+                        _uiState.value = _uiState.value.copy(
+                            preshowActive = true,
+                            preshowItem = firstItem,
+                            preshowIndex = 0,
+                            preshowCount = queue.items.size,
+                            preshowSkipRevealed = false
+                        )
+                    }
+                }
+
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     isLoadingStreams = false,
                     sourceSearchActive = true,
-                    selectedStream = resolvedProvidedStream,
-                    selectedStreamUrl = resolvedProvidedUrl,
-                    savedPosition = resumeData.positionMs
+                    selectedStream = effectiveSelectedStream,
+                    selectedStreamUrl = effectiveStreamUrl,
+                    savedPosition = effectiveSavedPosition
                 )
                 // NOTE: these background children share the load job — an uncaught exception in
                 // any of them cancels ALL siblings (that silently killed the subtitle flow).
@@ -3946,6 +4011,134 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    // ══════════════════════════════════════════════════════════
+    //  PreShow Experience — queue driving
+    // ══════════════════════════════════════════════════════════
+
+    /** Player reached the end of the current preshow item (or it fatally failed). */
+    fun onPreshowItemFinished(watchedToEnd: Boolean, positionMs: Long, durationMs: Long) {
+        val queue = preshowQueue ?: return
+        if (!queue.items.indices.contains(preshowIndex)) return
+        if (preshowAdvanceInFlight) return
+        preshowAdvanceInFlight = true
+        val fraction = if (durationMs > 0) (positionMs.toDouble() / durationMs).coerceIn(0.0, 1.0) else 0.0
+        val outcome = when {
+            watchedToEnd -> com.arflix.tv.domain.model.PreshowOutcome.WATCHED
+            fraction >= com.arflix.tv.data.repository.PreshowFeedbackStore.PARTIAL_WATCH_THRESHOLD ->
+                com.arflix.tv.domain.model.PreshowOutcome.PARTIAL
+            else -> com.arflix.tv.domain.model.PreshowOutcome.SKIPPED
+        }
+        viewModelScope.launch {
+            try {
+                val next = preshowController.advance(queue, preshowIndex, outcome, fraction)
+                if (next >= 0) {
+                    preshowIndex = next
+                    startPreshowItem(queue, next)
+                } else {
+                    finishPreshow()
+                }
+            } finally {
+                preshowAdvanceInFlight = false
+            }
+        }
+    }
+
+    /** User pressed the per-item skip button. */
+    fun skipCurrentPreshow(positionMs: Long = 0L, durationMs: Long = 0L) {
+        onPreshowItemFinished(watchedToEnd = false, positionMs = positionMs, durationMs = durationMs)
+    }
+
+    /** User pressed "Skip All": record SKIPPED for everything remaining, then play the movie. */
+    fun skipAllPreshow() {
+        val queue = preshowQueue ?: return
+        if (preshowAdvanceInFlight) return
+        preshowAdvanceInFlight = true
+        viewModelScope.launch {
+            try {
+                runCatching { preshowController.skipRemaining(queue, preshowIndex.coerceAtLeast(0)) }
+                finishPreshow()
+            } finally {
+                preshowAdvanceInFlight = false
+            }
+        }
+    }
+
+    /** Session teardown while a preshow item was playing (user exited the player). */
+    fun onPreshowSessionEnded(positionMs: Long, durationMs: Long) {
+        val queue = preshowQueue ?: return
+        viewModelScope.launch {
+            runCatching { preshowController.skipRemaining(queue, preshowIndex + 1) }
+        }
+        val fraction = if (durationMs > 0) (positionMs.toDouble() / durationMs).coerceIn(0.0, 1.0) else 0.0
+        val outcome =
+            if (fraction >= com.arflix.tv.data.repository.PreshowFeedbackStore.PARTIAL_WATCH_THRESHOLD) {
+                com.arflix.tv.domain.model.PreshowOutcome.PARTIAL
+            } else {
+                com.arflix.tv.domain.model.PreshowOutcome.SKIPPED
+            }
+        val index = preshowIndex
+        viewModelScope.launch {
+            runCatching {
+                queue.items.getOrNull(index)?.let { item ->
+                    if (item.kind == com.arflix.tv.domain.model.PreshowItemKind.TRAILER) {
+                        preshowController.advance(queue, index, outcome, fraction)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startPreshowItem(queue: com.arflix.tv.domain.model.PreshowQueue, index: Int) {
+        val item = queue.items.getOrNull(index) ?: return finishPreshow()
+        _uiState.value = _uiState.value.copy(
+            selectedStream = null,
+            selectedStreamUrl = item.videoUrl,
+            streamSelectionNonce = _uiState.value.streamSelectionNonce + 1,
+            savedPosition = 0L,
+            preshowActive = true,
+            preshowItem = item,
+            preshowIndex = index,
+            preshowCount = queue.items.size,
+            preshowSkipRevealed = false,
+            error = null,
+            isSetupError = false
+        )
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(PRESHOW_SKIP_REVEAL_DELAY_MS)
+            if (_uiState.value.preshowActive && preshowIndex == index) {
+                _uiState.value = _uiState.value.copy(preshowSkipRevealed = true)
+            }
+        }
+    }
+
+    private fun finishPreshow() {
+        preshowQueue = null
+        val url = pendingPostPreshowUrl
+        pendingPostPreshowUrl = null
+        if (url.isNullOrBlank()) {
+            _uiState.value = _uiState.value.copy(
+                preshowActive = false,
+                preshowItem = null,
+                preshowIndex = 0,
+                preshowCount = 0,
+                preshowSkipRevealed = false
+            )
+            return
+        }
+        _uiState.value = _uiState.value.copy(
+            preshowActive = false,
+            preshowItem = null,
+            preshowIndex = 0,
+            preshowCount = 0,
+            preshowSkipRevealed = false,
+            error = null,
+            isSetupError = false,
+            selectedStreamUrl = url,
+            streamSelectionNonce = _uiState.value.streamSelectionNonce + 1,
+            savedPosition = pendingPostPreshowPositionMs
+        )
+    }
+
     fun saveProgress(
         position: Long,
         duration: Long,
@@ -3954,6 +4147,8 @@ class PlayerViewModel @Inject constructor(
         playbackState: Int
     ): Job? {
         if (duration <= 0) return null
+        // PreShow items never touch watch history/scrobbling/continue-watching.
+        if (_uiState.value.preshowActive) return null
 
         // On pause/stop, replace an in-flight periodic save. During normal playback,
         // debounce by returning the save that is already running.
@@ -4577,6 +4772,12 @@ class PlayerViewModel @Inject constructor(
 
     companion object {
         private const val TAG = "PlayerViewModel"
+
+        // ── PreShow Experience tuning ─────────────────────────────────────────
+        // Global ceiling for building the queue (config fetch + TMDB + extraction).
+        private const val PRESHOW_BUILD_TOTAL_TIMEOUT_MS = 25_000L
+        // Delay before the per-item skip button becomes visible.
+        private const val PRESHOW_SKIP_REVEAL_DELAY_MS = 5_000L
 
         // ── "Find best match" tuning ──────────────────────────────────────────
         private const val MATCH_HARD_CAP_MS = 90_000L    // give up this long after the FIRST cue/sample appeared

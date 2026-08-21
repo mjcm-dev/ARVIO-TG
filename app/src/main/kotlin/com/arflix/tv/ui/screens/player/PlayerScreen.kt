@@ -130,6 +130,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
@@ -402,6 +403,7 @@ fun PlayerScreen(
     val nextEpisodeButtonFocusRequester = remember { FocusRequester() }
     val containerFocusRequester = remember { FocusRequester() }
     val skipIntroFocusRequester = remember { FocusRequester() }
+    val preshowSkipFocusRequester = remember { FocusRequester() }
     val subtitleSettingsBtnFocusRequester = remember { FocusRequester() }
     val pipButtonFocusRequester = remember { FocusRequester() }
 
@@ -953,6 +955,12 @@ fun PlayerScreen(
         (dvStripExtractorsFactory?.let { DefaultMediaSourceFactory(context, it) }
             ?: DefaultMediaSourceFactory(context))
             .setDataSourceFactory(fileCapableDataSourceFactory)
+    }
+
+    // PreShow Experience: trailer video+audio itags stream through the chunked YouTube
+    // data source and get merged; archive.org intros are plain progressive MP4s.
+    val preshowMediaSourceFactory = remember {
+        DefaultMediaSourceFactory(com.arflix.tv.data.api.YoutubeChunkedDataSourceFactory())
     }
 
     // ExoPlayer - tuned for both small and very large files. The byte cap scales
@@ -1757,8 +1765,12 @@ fun PlayerScreen(
             // override — no MediaItem rebuild, no visible reload. Only local file:// copies are
             // attached: the historical "never preload all subs" revert was about ExoPlayer eagerly
             // fetching every REMOTE side-loaded config at prepare.
+            // PreShow items skip the gate entirely: subtitles belong to the movie, which is
+            // rebuilt through this same effect once the queue ends.
             var preloadedSubtitleConfigs = emptyList<MediaItem.SubtitleConfiguration>()
-            if (latestUiState.subtitlePreloadEnabled) {
+            if (latestUiState.preshowActive) {
+                // no-op: preshow items never carry side-loaded subtitles
+            } else if (latestUiState.subtitlePreloadEnabled) {
                 if (!latestUiState.subtitlePreloadComplete) {
                     startupPhase = "Loading subtitles…"
                 }
@@ -1804,7 +1816,26 @@ fun PlayerScreen(
             // - DASH/Progressive: dedicated factories for optimal handling
             val isHeavy = isLikelyHeavyStream(latestUiState.selectedStream)
             val isRemoteHttp = urlLower.startsWith("http://") || urlLower.startsWith("https://")
+            val preshowItem = latestUiState.preshowItem
             val mediaSource: MediaSource = when {
+                // PreShow: YouTube trailers merge their separate audio itag; HLS/progessive
+                // fallbacks cover muxed formats and archive.org intro MP4s.
+                preshowItem != null -> {
+                    val videoItem = MediaItem.Builder().setUri(Uri.parse(url)).build()
+                    val audioUrl = preshowItem.audioUrl
+                    when {
+                        !audioUrl.isNullOrBlank() -> MergingMediaSource(
+                            preshowMediaSourceFactory.createMediaSource(videoItem),
+                            preshowMediaSourceFactory.createMediaSource(
+                                MediaItem.Builder().setUri(Uri.parse(audioUrl)).build()
+                            )
+                        )
+                        urlLower.endsWith(".m3u8") ->
+                            hlsFactory.createMediaSource(videoItem)
+                        else ->
+                            directProgressiveFactory.createMediaSource(videoItem)
+                    }
+                }
                 // Sidecar subtitle configs only merge through a DefaultMediaSourceFactory; the
                 // preload variant streams video uncached (like directProgressiveFactory) and
                 // resolves HLS/DASH from the MIME hints set above.
@@ -2439,6 +2470,21 @@ fun PlayerScreen(
 
             }
 
+            // PreShow Experience: auto-advance when the current item ends, or skip it
+            // when playback fatally failed before ever starting. The ViewModel guards
+            // against double-advances (in-flight flag + index check).
+            if (uiState.preshowActive) {
+                val ended = exoPlayer.playbackState == Player.STATE_ENDED
+                val fatalStartFailure = !hasPlaybackStarted && uiState.error != null
+                if (ended || fatalStartFailure) {
+                    viewModel.onPreshowItemFinished(
+                        watchedToEnd = ended,
+                        positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
+                        durationMs = exoPlayer.duration.takeIf { it > 0L } ?: 0L
+                    )
+                }
+            }
+
             // Post-episode prompt: when a TV episode ends, show the "Up Next" overlay with a
             // 10-second countdown that auto-advances (or lets the user cancel / continue
             // immediately). Gated on the profile's autoPlayNext setting — when disabled we
@@ -2491,6 +2537,16 @@ fun PlayerScreen(
             playerReleasedAtomic.set(true)
             playerReleased = true
             if (!nextEpisodeTransitionInProgress) {
+                if (latestUiState.preshowActive) {
+                    // Leaving mid-preshow: record partial/skip feedback for the current
+                    // item and SKIPPED for the rest — never touch movie progress.
+                    runCatching {
+                        viewModel.onPreshowSessionEnded(
+                            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
+                            durationMs = exoPlayer.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+                        )
+                    }
+                } else {
                 runCatching {
                     val safeDuration = exoPlayer.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
                     val safeProgressPercent = if (safeDuration > 0L) {
@@ -2507,6 +2563,7 @@ fun PlayerScreen(
                         isPlaying = exoPlayer.isPlaying,
                         playbackState = exoPlayer.playbackState
                     )
+                }
                 }
             }
             runCatching { exoPlayer.release() }
@@ -3286,6 +3343,29 @@ fun PlayerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .zIndex(5f) // Ensure it's above the controls overlay scrim.
+                    .padding(end = if (isTouchDevice) 24.dp else 48.dp, bottom = if (showControls) 90.dp else 32.dp)
+            )
+        }
+
+        // PreShow Experience: item chip + Skip / Skip All while a trailer/intro plays.
+        if (uiState.preshowActive && uiState.preshowItem != null) {
+            PreshowOverlay(
+                itemKind = uiState.preshowItem!!.kind,
+                itemIndex = uiState.preshowIndex,
+                itemCount = uiState.preshowCount,
+                skipRevealed = uiState.preshowSkipRevealed && hasPlaybackStarted,
+                controlsVisible = showControls,
+                onSkip = {
+                    viewModel.skipCurrentPreshow(
+                        positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
+                        durationMs = exoPlayer.duration.takeIf { it > 0L } ?: 0L
+                    )
+                },
+                onSkipAll = { viewModel.skipAllPreshow() },
+                focusRequester = preshowSkipFocusRequester,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .zIndex(5f)
                     .padding(end = if (isTouchDevice) 24.dp else 48.dp, bottom = if (showControls) 90.dp else 32.dp)
             )
         }

@@ -16,7 +16,8 @@ enum class CloudSyncScope {
     WATCHLIST,
     LOCAL_HISTORY,
     ACCOUNT,
-    PLUGINS
+    PLUGINS,
+    PRESHOW
 }
 
 data class CloudSyncInvalidation(

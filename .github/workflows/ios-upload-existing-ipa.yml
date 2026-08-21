@@ -13,6 +13,7 @@ jobs:
     name: Upload Existing IPA to TestFlight
     runs-on: macos-26
     timeout-minutes: 30
+    if: github.repository == 'ProdigyV21/ARVIO'
 
     steps:
       - name: Write App Store Connect key

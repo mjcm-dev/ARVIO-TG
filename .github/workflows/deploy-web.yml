@@ -21,6 +21,7 @@ jobs:
     name: Build and deploy web.arvio.tv
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    if: github.repository == 'ProdigyV21/ARVIO'
     defaults:
       run:
         working-directory: web

@@ -1152,4 +1152,15 @@
     <string name="live_menu_hide_category">Ocultar categoría</string>
     <string name="live_menu_unhide_category">Mostrar categoría</string>
     <string name="ratings">Puntuaciones de Episodios</string>
+    <string name="preshow_skip">Saltar</string>
+    <string name="preshow_skip_all">Saltar todo</string>
+    <string name="preshow_trailer_label">Tráiler %1$d/%2$d</string>
+    <string name="preshow_intro_label">PreShow</string>
+    <string name="preshow_enabled">Experiencia PreShow</string>
+    <string name="preshow_desc">Reproduce tráilers y una intro de cine antes de películas no vistas</string>
+    <string name="preshow_trailers_count">Tráilers de PreShow</string>
+    <string name="preshow_trailers_count_desc">Cantidad de tráilers recomendados antes de la película</string>
+    <string name="preshow_intro">Intro de cine</string>
+    <string name="preshow_intro_desc">Muestra la intro clásica de cine después de los tráilers</string>
+    <string name="preshow_default">Por defecto</string>
 </resources>

@@ -116,6 +116,10 @@ data class SettingsUiState(
     val trailerSoundEnabled: Boolean = false,
     val trailerDelaySeconds: Int = 2,
     val trailerInCards: Boolean = true,
+    // PreShow Experience: trailers+intro before unwatched movies. trailerCount 0 = remote default.
+    val preshowEnabled: Boolean = true,
+    val preshowIntroEnabled: Boolean = true,
+    val preshowTrailerCount: Int = 0,
     val showBudget: Boolean = true,
     val showEpisodeRatings: Boolean = true,
     // Volume boost in decibels (0 = off, up to 15 dB). Applied via system LoudnessEnhancer
@@ -300,6 +304,9 @@ class SettingsViewModel @Inject constructor(
     private fun autoPlayMinQualityKey() = profileManager.profileStringKey("auto_play_min_quality")
     private fun autoPlayMinQualityKeyFor(profileId: String) = profileManager.profileStringKeyFor(profileId, "auto_play_min_quality")
     private fun trailerAutoPlayKey() = profileManager.profileBooleanKey("trailer_auto_play")
+    private fun preshowEnabledKey() = profileManager.profileBooleanKey("preshow_enabled")
+    private fun preshowIntroEnabledKey() = profileManager.profileBooleanKey("preshow_intro_enabled")
+    private fun preshowTrailerCountKey() = profileManager.profileStringKey("preshow_trailer_count")
     private fun trailerSoundEnabledKey() = profileManager.profileBooleanKey("trailer_sound_enabled")
     private fun trailerDelayKey() = profileManager.profileStringKey("trailer_delay_seconds")
     private fun trailerInCardsKey() = profileManager.profileBooleanKey("trailer_in_cards")
@@ -504,6 +511,9 @@ class SettingsViewModel @Inject constructor(
             val trailerSoundEnabled = prefs[trailerSoundEnabledKey()] ?: false
             val trailerDelaySeconds = prefs[trailerDelayKey()]?.toIntOrNull() ?: 2
             val trailerInCards = prefs[trailerInCardsKey()] ?: true
+            val preshowEnabled = prefs[preshowEnabledKey()] ?: true
+            val preshowIntroEnabled = prefs[preshowIntroEnabledKey()] ?: true
+            val preshowTrailerCount = prefs[preshowTrailerCountKey()]?.toIntOrNull()?.coerceIn(0, 3) ?: 0
             val spoilerBlurEnabled = prefs[spoilerBlurKey()] ?: false
             val showBudget = prefs[showBudgetKey()] ?: true
             val showEpisodeRatings = prefs[showEpisodeRatingsKey()] ?: true
@@ -612,6 +622,9 @@ class SettingsViewModel @Inject constructor(
                 trailerSoundEnabled = trailerSoundEnabled,
                 trailerDelaySeconds = trailerDelaySeconds,
                 trailerInCards = trailerInCards,
+                preshowEnabled = preshowEnabled,
+                preshowIntroEnabled = preshowIntroEnabled,
+                preshowTrailerCount = preshowTrailerCount,
                 showBudget = showBudget,
                 showEpisodeRatings = showEpisodeRatings,
                 volumeBoostDb = volumeBoostDb,
@@ -1350,6 +1363,24 @@ class SettingsViewModel @Inject constructor(
 
     fun setTrailerAutoPlay(enabled: Boolean) {
         viewModelScope.launch { context.settingsDataStore.edit { it[trailerAutoPlayKey()] = enabled }; _uiState.value = _uiState.value.copy(trailerAutoPlay = enabled); syncLocalStateToCloud(silent = true) }
+    }
+
+    fun setPreshowEnabled(enabled: Boolean) {
+        viewModelScope.launch { context.settingsDataStore.edit { it[preshowEnabledKey()] = enabled }; _uiState.value = _uiState.value.copy(preshowEnabled = enabled); syncLocalStateToCloud(silent = true) }
+    }
+
+    fun setPreshowIntroEnabled(enabled: Boolean) {
+        viewModelScope.launch { context.settingsDataStore.edit { it[preshowIntroEnabledKey()] = enabled }; _uiState.value = _uiState.value.copy(preshowIntroEnabled = enabled); syncLocalStateToCloud(silent = true) }
+    }
+
+    fun cyclePreshowTrailerCount() {
+        val next = when (_uiState.value.preshowTrailerCount) {
+            0 -> 1
+            1 -> 2
+            2 -> 3
+            else -> 0
+        }
+        viewModelScope.launch { context.settingsDataStore.edit { it[preshowTrailerCountKey()] = next.toString() }; _uiState.value = _uiState.value.copy(preshowTrailerCount = next); syncLocalStateToCloud(silent = true) }
     }
 
     fun setTrailerSoundEnabled(enabled: Boolean) {

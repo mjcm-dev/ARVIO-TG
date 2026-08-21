@@ -68,6 +68,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
@@ -251,7 +252,7 @@ private fun tvGeneralRowsForSection(section: String): List<Int> {
         "language" -> listOf(0, 3, 1, 2)
         "subtitles" -> listOf(4, 5, 6, 7, 8, 38, 39, 9)
         "ai_subtitles" -> listOf(28, 29, 30, 31, 32, 33)
-        "playback" -> listOf(10, 11, 12, 13, 14, 37, 34, 16, 15, 40, 27)
+        "playback" -> listOf(10, 11, 12, 13, 14, 42, 43, 44, 37, 34, 16, 15, 40, 27)
         "appearance" -> listOf(17, 18, 20, 21, 24, 23, 22, 41, 36)
         "profiles" -> listOf(19)
         "network" -> listOf(25, 26, 35)
@@ -1469,6 +1470,12 @@ fun SettingsScreen(
                             onTrailerAutoPlayToggle = { viewModel.setTrailerAutoPlay(it) },
                             trailerSoundEnabled = uiState.trailerSoundEnabled,
                             onTrailerSoundEnabledToggle = { viewModel.setTrailerSoundEnabled(it) },
+                            preshowEnabled = uiState.preshowEnabled,
+                            onPreshowEnabledToggle = { viewModel.setPreshowEnabled(it) },
+                            preshowIntroEnabled = uiState.preshowIntroEnabled,
+                            onPreshowIntroEnabledToggle = { viewModel.setPreshowIntroEnabled(it) },
+                            preshowTrailerCount = uiState.preshowTrailerCount,
+                            onPreshowTrailerCountClick = { viewModel.cyclePreshowTrailerCount() },
                             trailerInCards = uiState.trailerInCards,
                             onTrailerInCardsToggle = { viewModel.setTrailerInCards(it) },
                             trailerDelaySeconds = uiState.trailerDelaySeconds,
@@ -4574,6 +4581,29 @@ private fun MobileSettingsSubPage(
                         onClick = { viewModel.setTrailerInCards(!uiState.trailerInCards) }
                     )
                     MobileSettingsRow(
+                        icon = Icons.Default.Theaters,
+                        title = stringResource(R.string.preshow_enabled),
+                        subtitle = stringResource(R.string.preshow_desc),
+                        value = if (uiState.preshowEnabled) "On" else "Off",
+                        isFocused = false,
+                        onClick = { viewModel.setPreshowEnabled(!uiState.preshowEnabled) }
+                    )
+                    MobileSettingsRow(
+                        icon = Icons.Default.Theaters,
+                        title = stringResource(R.string.preshow_trailers_count),
+                        value = if (uiState.preshowTrailerCount == 0) stringResource(R.string.preshow_default) else "${uiState.preshowTrailerCount}",
+                        isFocused = false,
+                        onClick = { viewModel.cyclePreshowTrailerCount() }
+                    )
+                    MobileSettingsRow(
+                        icon = Icons.Default.Theaters,
+                        title = stringResource(R.string.preshow_intro),
+                        value = if (uiState.preshowIntroEnabled) "On" else "Off",
+                        isFocused = false,
+                        showDivider = false,
+                        onClick = { viewModel.setPreshowIntroEnabled(!uiState.preshowIntroEnabled) }
+                    )
+                    MobileSettingsRow(
                         icon = Icons.Default.Settings,
                         title = stringResource(R.string.frame_rate),
                         value = uiState.frameRateMatchingMode,
@@ -5874,6 +5904,12 @@ private fun TvGeneralSettingsRows(
     onVolumeBoostClick: () -> Unit = {},
     trailerAutoPlay: Boolean = false,
     trailerSoundEnabled: Boolean = false,
+    preshowEnabled: Boolean = true,
+    preshowIntroEnabled: Boolean = true,
+    preshowTrailerCount: Int = 0,
+    onPreshowEnabledToggle: (Boolean) -> Unit = {},
+    onPreshowIntroEnabledToggle: (Boolean) -> Unit = {},
+    onPreshowTrailerCountClick: () -> Unit = {},
     onSubtitleSizeClick: () -> Unit = {},
     onSubtitleColorClick: () -> Unit = {},
     onSubtitleOffsetClick: () -> Unit = {},
@@ -5961,6 +5997,9 @@ private fun TvGeneralSettingsRows(
                 12 -> SettingsRow(Icons.Default.HighQuality, stringResource(R.string.auto_play_min_quality), stringResource(R.string.auto_play_quality_desc), autoPlayMinQuality, focusedIndex == localIndex, onAutoPlayMinQualityClick, Modifier.settingsFocusSlot(localIndex))
                 13 -> SettingsToggleRow(stringResource(R.string.trailer_auto_play), stringResource(R.string.trailer_desc), trailerAutoPlay, focusedIndex == localIndex, onTrailerAutoPlayToggle, Modifier.settingsFocusSlot(localIndex))
                 14 -> SettingsToggleRow(stringResource(R.string.trailer_sound), stringResource(R.string.trailer_sound_desc), trailerSoundEnabled, focusedIndex == localIndex, onTrailerSoundEnabledToggle, Modifier.settingsFocusSlot(localIndex))
+                42 -> SettingsToggleRow(stringResource(R.string.preshow_enabled), stringResource(R.string.preshow_desc), preshowEnabled, focusedIndex == localIndex, onPreshowEnabledToggle, Modifier.settingsFocusSlot(localIndex))
+                43 -> SettingsRow(Icons.Default.Theaters, stringResource(R.string.preshow_trailers_count), stringResource(R.string.preshow_trailers_count_desc), if (preshowTrailerCount == 0) stringResource(R.string.preshow_default) else "$preshowTrailerCount", focusedIndex == localIndex, onPreshowTrailerCountClick, Modifier.settingsFocusSlot(localIndex))
+                44 -> SettingsToggleRow(stringResource(R.string.preshow_intro), stringResource(R.string.preshow_intro_desc), preshowIntroEnabled, focusedIndex == localIndex, onPreshowIntroEnabledToggle, Modifier.settingsFocusSlot(localIndex))
                 15 -> SettingsRow(Icons.Default.Movie, stringResource(R.string.frame_rate), stringResource(R.string.frame_rate_desc), frameRateMatchingMode, focusedIndex == localIndex, onFrameRateMatchingClick, Modifier.settingsFocusSlot(localIndex))
                 16 -> SettingsRow(Icons.Default.HighQuality, stringResource(R.string.quality_filters), stringResource(R.string.quality_filters_desc), qualityFilterValue, focusedIndex == localIndex, onQualityFiltersClick, Modifier.settingsFocusSlot(localIndex))
                 17 -> SettingsRow(Icons.Default.Widgets, stringResource(R.string.card_layout), stringResource(R.string.card_layout_desc), cardLayoutMode, focusedIndex == localIndex, onCardLayoutToggle, Modifier.settingsFocusSlot(localIndex))
@@ -6039,6 +6078,12 @@ private fun GeneralSettings(
     autoPlayNext: Boolean,
     autoPlaySingleSource: Boolean,
     autoPlayMinQuality: String,
+    preshowEnabled: Boolean = true,
+    preshowIntroEnabled: Boolean = true,
+    preshowTrailerCount: Int = 0,
+    onPreshowEnabledToggle: (Boolean) -> Unit = {},
+    onPreshowIntroEnabledToggle: (Boolean) -> Unit = {},
+    onPreshowTrailerCountClick: () -> Unit = {},
     subtitleSize: String = "Medium",
     subtitleColor: String = "White",
     subtitleOffset: String = "Low",
@@ -6264,6 +6309,34 @@ private fun GeneralSettings(
             isFocused = focusedIndex == 14,
             onToggle = onTrailerSoundEnabledToggle,
             modifier = Modifier.settingsFocusSlot(14)
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingsToggleRow(
+            title = stringResource(R.string.preshow_enabled),
+            subtitle = stringResource(R.string.preshow_desc),
+            isEnabled = preshowEnabled,
+            isFocused = focusedIndex == 42,
+            onToggle = onPreshowEnabledToggle,
+            modifier = Modifier.settingsFocusSlot(42)
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingsRow(
+            icon = Icons.Default.Theaters,
+            title = stringResource(R.string.preshow_trailers_count),
+            subtitle = stringResource(R.string.preshow_trailers_count_desc),
+            value = if (preshowTrailerCount == 0) stringResource(R.string.preshow_default) else "$preshowTrailerCount",
+            isFocused = focusedIndex == 43,
+            onClick = onPreshowTrailerCountClick,
+            modifier = Modifier.settingsFocusSlot(43)
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SettingsToggleRow(
+            title = stringResource(R.string.preshow_intro),
+            subtitle = stringResource(R.string.preshow_intro_desc),
+            isEnabled = preshowIntroEnabled,
+            isFocused = focusedIndex == 44,
+            onToggle = onPreshowIntroEnabledToggle,
+            modifier = Modifier.settingsFocusSlot(44)
         )
         Spacer(modifier = Modifier.height(10.dp))
         SettingsRow(

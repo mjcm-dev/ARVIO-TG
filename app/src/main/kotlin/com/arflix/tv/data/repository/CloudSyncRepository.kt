@@ -281,6 +281,9 @@ class CloudSyncRepository @Inject constructor(
         val trailerSoundEnabled: Boolean = false,
         val trailerDelaySeconds: Int = 2,
         val trailerInCards: Boolean = true,
+        val preshowEnabled: Boolean = true,
+        val preshowIntroEnabled: Boolean = true,
+        val preshowTrailerCount: Int = 0,
         val clockFormat: String = "24h",
         val showBudget: Boolean = true,
         val showEpisodeRatings: Boolean = true,
@@ -300,10 +303,39 @@ class CloudSyncRepository @Inject constructor(
 
     // ── DataStore key helpers ──
 
+    /**
+     * Reads the current profile's PreShow preferences (player gate + settings UI).
+     * Kept here so the private preshow key helpers stay the single source of truth.
+     */
+    suspend fun readPreshowSettings(): com.arflix.tv.domain.model.PreshowUserSettings {
+        val prefs = context.settingsDataStore.data.first()
+        val profileId = profileManager.getProfileIdSync()
+        return com.arflix.tv.domain.model.PreshowUserSettings(
+            enabled = prefs[preshowEnabledKeyFor(profileId)] ?: true,
+            introEnabled = prefs[preshowIntroEnabledKeyFor(profileId)] ?: true,
+            trailerCount = prefs[preshowTrailerCountKeyFor(profileId)]?.toIntOrNull()?.coerceIn(0, 3) ?: 0
+        )
+    }
+
+    suspend fun writePreshowSettings(settings: com.arflix.tv.domain.model.PreshowUserSettings) {
+        val profileId = profileManager.getProfileIdSync()
+        context.settingsDataStore.edit { prefs ->
+            prefs[preshowEnabledKeyFor(profileId)] = settings.enabled
+            prefs[preshowIntroEnabledKeyFor(profileId)] = settings.introEnabled
+            prefs[preshowTrailerCountKeyFor(profileId)] = settings.trailerCount.coerceIn(0, 3).toString()
+        }
+    }
+
     private fun contentLanguageKeyFor(profileId: String) =
         profileManager.profileStringKeyFor(profileId, "content_language")
     private fun trailerAutoPlayKeyFor(profileId: String) =
         profileManager.profileBooleanKeyFor(profileId, "trailer_auto_play")
+    private fun preshowEnabledKeyFor(profileId: String) =
+        profileManager.profileBooleanKeyFor(profileId, "preshow_enabled")
+    private fun preshowIntroEnabledKeyFor(profileId: String) =
+        profileManager.profileBooleanKeyFor(profileId, "preshow_intro_enabled")
+    private fun preshowTrailerCountKeyFor(profileId: String) =
+        profileManager.profileStringKeyFor(profileId, "preshow_trailer_count")
     private fun trailerSoundEnabledKeyFor(profileId: String) =
         profileManager.profileBooleanKeyFor(profileId, "trailer_sound_enabled")
     private fun trailerInCardsKeyFor(profileId: String) =
@@ -601,6 +633,9 @@ class CloudSyncRepository @Inject constructor(
                         contentLanguage = prefs[contentLanguageKeyFor(profile.id)] ?: "en-US",
 
                         trailerAutoPlay = prefs[trailerAutoPlayKeyFor(profile.id)] ?: false,
+                        preshowEnabled = prefs[preshowEnabledKeyFor(profile.id)] ?: true,
+                        preshowIntroEnabled = prefs[preshowIntroEnabledKeyFor(profile.id)] ?: true,
+                        preshowTrailerCount = prefs[preshowTrailerCountKeyFor(profile.id)]?.toIntOrNull()?.coerceIn(0, 3) ?: 0,
                         trailerSoundEnabled = prefs[trailerSoundEnabledKeyFor(profile.id)] ?: false,
                         trailerDelaySeconds = prefs[trailerDelayKeyFor(profile.id)]?.toIntOrNull() ?: 2,
                         trailerInCards = prefs[trailerInCardsKeyFor(profile.id)] ?: true,
@@ -1308,6 +1343,9 @@ class CloudSyncRepository @Inject constructor(
                         }
 
                         prefs[trailerAutoPlayKeyFor(profileId)] = state.trailerAutoPlay
+                        prefs[preshowEnabledKeyFor(profileId)] = state.preshowEnabled
+                        prefs[preshowIntroEnabledKeyFor(profileId)] = state.preshowIntroEnabled
+                        prefs[preshowTrailerCountKeyFor(profileId)] = state.preshowTrailerCount.toString()
                         prefs[trailerSoundEnabledKeyFor(profileId)] = state.trailerSoundEnabled
                         prefs[trailerDelayKeyFor(profileId)] = state.trailerDelaySeconds.toString()
                         prefs[trailerInCardsKeyFor(profileId)] = state.trailerInCards

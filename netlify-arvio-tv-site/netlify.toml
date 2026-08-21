@@ -1,6 +1,11 @@
 [build]
   publish = "."
 
+[[headers]]
+  for = "/config/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"
+
 [[redirects]]
   from = "/privacy"
   to = "https://github.com/ProdigyV21/ARVIO/blob/main/PRIVACY.md"

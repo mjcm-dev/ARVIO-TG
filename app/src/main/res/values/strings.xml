@@ -1235,4 +1235,15 @@
     <string name="live_menu_hide_category">Hide category</string>
     <string name="live_menu_unhide_category">Unhide category</string>
     <string name="ratings">Episode Ratings</string>
+    <string name="preshow_skip">Skip</string>
+    <string name="preshow_skip_all">Skip All</string>
+    <string name="preshow_trailer_label">Trailer %1$d/%2$d</string>
+    <string name="preshow_intro_label">PreShow</string>
+    <string name="preshow_enabled">PreShow Experience</string>
+    <string name="preshow_desc">Play trailers and a cinema intro before unwatched movies</string>
+    <string name="preshow_trailers_count">PreShow trailers</string>
+    <string name="preshow_trailers_count_desc">Number of recommended trailers before the movie</string>
+    <string name="preshow_intro">Cinema intro</string>
+    <string name="preshow_intro_desc">Show the classic cinema intro after the trailers</string>
+    <string name="preshow_default">Default</string>
 </resources>
