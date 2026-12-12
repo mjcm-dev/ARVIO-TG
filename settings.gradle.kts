@@ -17,6 +17,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ARVIO"
+rootProject.name = "ARVIO-TG"
 include(":app")
 include(":benchmark")

@@ -78,6 +78,6 @@ class StartupBenchmarks {
     }
 
     companion object {
-        private const val TARGET_PACKAGE = "com.arvio.tv"
+        private const val TARGET_PACKAGE = "com.arvio.tv.tg"
     }
 }

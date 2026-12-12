@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ARVIO</string>
+    <string name="app_name">ARVIO-TG</string>
     <string name="now_playing">Reproduciendo ahora</string>
 
     <!-- Navigation -->

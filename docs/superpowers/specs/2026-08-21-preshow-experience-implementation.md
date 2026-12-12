@@ -8,7 +8,7 @@
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| F0 | Infraestructura fork (CI releases, guardas, versionado, config Netlify) | ✅ Completa — compilación verificada. Pendiente MANUAL del propietario: crear fork `mjcm-dev/ARVIO` en GitHub, secrets de firma, `git push -u origin main` |
+| F0 | Infraestructura fork (CI releases, guardas, versionado, config Netlify) | ✅ Completa — compilación verificada. Pendiente MANUAL del propietario: renombrar/crear fork `mjcm-dev/ARVIO-TG` en GitHub, secrets de firma, `git push -u origin main` |
 | F1 | Capa de datos (modelos, feedback+sync, config remota, recommender, ajustes cloud) | ✅ Completa — compila + tests verdes (`PreshowLogicTest`) |
 | F2 | Motor del player (`player/preshow/PreshowController.kt`, integración `PlayerViewModel.loadMedia` + gates, MediaSource YouTube/MP4/HLS en PlayerScreen, auto-avance ENDED/error, telemetría dispose) | ✅ Completa |
 | F3 | UI (overlay chip + Skip/Skip All en `PreshowOverlay.kt`, strings es/en, ajustes móvil + TV seccionada + TV legacy, SettingsViewModel) | ✅ Completa |
@@ -94,7 +94,7 @@ En ARVIO (app Android Kotlin/Compose/Media3, paquete raíz `app/src/main/kotlin/
 > Objetivo: el propietario desarrolla en su fork y sus APKs se auto-actualizan desde él.
 
 1. **Fork + remotos** (manual/guía): fork `github.com/<user>/ARVIO`; local: `git remote rename origin upstream` && `git remote add origin git@github.com:<user>/ARVIO.git` && `git push -u origin main`.
-2. **Updater → fork**: en `app/build.gradle.kts:39-40`, `GITHUB_OWNER="<user>"`, `GITHUB_REPO="ARVIO"`.
+2. **Updater → fork**: en `app/build.gradle.kts:39-40`, `GITHUB_OWNER="<user>"`, `GITHUB_REPO="ARVIO-TG"`.
 3. **Versionado anti-colisión**: regla `versionCode = versionCodeUpstream + 1000` (primera release fork: `1310`), `versionName = "<upstream>-fork.<n>"` (ej. `"1.9.995-fork.1"`). Documentarlo en RELEASE_NOTES.
 4. **Workflow de release** `.github/workflows/release-android.yml` (NUEVO):
    - Trigger: `push: tags: ['v*']` + `workflow_dispatch`.

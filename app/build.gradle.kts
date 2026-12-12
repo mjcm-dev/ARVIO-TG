@@ -29,7 +29,7 @@ android {
     flavorDimensions += "distribution"
 
     defaultConfig {
-        applicationId = "com.arvio.tv"
+        applicationId = "com.arvio.tv.tg"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Fire TV devices can be as low as Android 7.1 (API 25) or lower depending on model/OS.
         minSdk = 23
@@ -37,7 +37,7 @@ android {
         versionCode = 1310
         versionName = "1.9.995-fork.1"
         buildConfigField("String", "GITHUB_OWNER", "\"mjcm-dev\"")
-        buildConfigField("String", "GITHUB_REPO", "\"ARVIO\"")
+        buildConfigField("String", "GITHUB_REPO", "\"ARVIO-TG\"")
         buildConfigField("Boolean", "FEATURE_PLUGINS_ENABLED", "false")
         // Emergency Supabase cost guard. Keep high-volume public metadata and
         // idle realtime polling off Supabase unless explicitly re-enabled.
